@@ -1,0 +1,100 @@
+{
+  "entities": {
+    "CountryFeed": {
+      "title": "Country Trending Feed",
+      "description": "Server-managed trending YouTube, Shorts, and Bilibili videos for a single ISO territory.",
+      "type": "object",
+      "properties": {
+        "country_code": { "type": "string", "pattern": "^[A-Z]{2}$", "maxLength": 2 },
+        "video_count": { "type": "number" },
+        "total_views": { "type": "number" },
+        "top_views": { "type": "number" },
+        "direct_count": { "type": "number" },
+        "direct_views": { "type": "number" },
+        "is_proxy": { "type": "boolean" },
+        "updated_at": { "type": "string", "maxLength": 40 },
+        "youtube": { "type": "array" },
+        "shorts": { "type": "array" },
+        "bilibili": { "type": "array" }
+      },
+      "required": ["country_code", "video_count", "total_views", "is_proxy"]
+    },
+    "GlobalLeaderboard": {
+      "title": "Global Leaderboard Summary",
+      "description": "Precomputed global leaderboard rankings and totals maintained by the backend.",
+      "type": "object",
+      "properties": {
+        "leaderboard": { "type": "array" },
+        "total_videos": { "type": "number" },
+        "countries_count": { "type": "number" },
+        "by_platform": { "type": "object" },
+        "updated_at": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["leaderboard", "total_videos", "countries_count"]
+    },
+    "InternalSyncState": {
+      "title": "Internal Sync State",
+      "description": "Server-only scheduler lock and per-country Shorts rotation timestamps.",
+      "type": "object",
+      "properties": {
+        "last_auto_sync_at": { "type": "string", "maxLength": 40 },
+        "sync_lock_until": { "type": "number" },
+        "shorts_sync_ts": { "type": "object" }
+      }
+    },
+    "SavedTrend": {
+      "title": "User Saved Trend",
+      "description": "A trending video or Short saved by an authenticated Google user to their personal watchlist.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "countryCode": { "type": "string", "pattern": "^[A-Z]{2}$", "maxLength": 2 },
+        "platform": { "type": "string", "maxLength": 16 },
+        "externalId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 240 },
+        "channel": { "type": "string", "maxLength": 140 },
+        "views": { "type": "number" },
+        "thumbnailUrl": { "type": "string", "maxLength": 2048 },
+        "embedUrl": { "type": "string", "maxLength": 2048 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "countryCode", "platform", "externalId", "title", "channel", "views", "thumbnailUrl", "embedUrl", "createdAt"]
+    },
+    "SponsorInquiry": {
+      "title": "Sponsor or Contact Inquiry",
+      "description": "Partnership, sponsorship, or feedback message submitted by an authenticated visitor.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 320 },
+        "inquiryType": { "type": "string", "maxLength": 32 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "email", "inquiryType", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/countries/{countryCode}": {
+      "schema": "CountryFeed",
+      "description": "Public read-only trending video snapshots indexed by ISO country code."
+    },
+    "/leaderboard/{docId}": {
+      "schema": "GlobalLeaderboard",
+      "description": "Public read-only global country rankings summary."
+    },
+    "/sync_internal/{docId}": {
+      "schema": "InternalSyncState",
+      "description": "Server-only internal sync locks and batch rotation timestamps."
+    },
+    "/saved_trends/{savedId}": {
+      "schema": "SavedTrend",
+      "description": "User-owned watchlist bookmarks requiring Firebase Authentication."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": "SponsorInquiry",
+      "description": "Authenticated user sponsor and support inquiries."
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyCqM3Q8vDpoqOuyX59NrWgCG07cCVftpgc",
+  "appId": "1:467690652270:web:8d1a74939e54cd82b45c7f",
+  "authDomain": "first-defender-htpdm.firebaseapp.com",
+  "messagingSenderId": "467690652270",
+  "projectId": "first-defender-htpdm",
+  "projectNumber": "467690652270",
+  "storageBucket": "first-defender-htpdm.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "time-capsule-db"
+}

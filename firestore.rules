@@ -1,0 +1,129 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection countries (ID: uppercase 2-letter ISO code) -> server-managed public catalog of trending videos/Shorts per territory.
+// - Collection leaderboard (ID: 'global') -> server-managed global rankings summary.
+// - Collection sync_internal (ID: 'state') -> server-only scheduler metadata & leases.
+// - Collection saved_trends (ID: '{uid}_{countryCode}_{externalId}') -> fields: userId, countryCode, platform, externalId, title (<=240), channel (<=140), views (>=0), thumbnailUrl, embedUrl, createdAt (timestamp).
+// - Collection inquiries (ID: auto) -> fields: userId, name (<=100), email (<=320), inquiryType ('sponsor'|'feedback'|'support'|'takedown'), message (5..2000), createdAt (timestamp).
+// Access Matrix:
+// - countries & leaderboard -> get/list: public (server-owned trending catalog); create/update/delete: denied from clients (Admin SDK only).
+// - sync_internal -> get/list/create/update/delete: denied from clients (Admin SDK only).
+// - saved_trends -> get/list/delete: authenticated owner (resource.data.userId == request.auth.uid); create: owner + isValidSavedTrend; update: owner + isValidSavedTrend + immutable owner/item fields.
+// - inquiries -> get/list: authenticated owner or verified admin; create: authenticated owner + isValidInquiry; update/delete: denied.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && request.auth.token.email == 'nikhilkumbana12@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() <= 320
+        && email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$');
+    }
+
+    function isValidUrl(url) {
+      return url is string
+        && url.size() <= 2048
+        && (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    function isValidSavedTrend(data) {
+      return hasRequiredFields(data, [
+          'userId', 'countryCode', 'platform', 'externalId',
+          'title', 'channel', 'views', 'thumbnailUrl', 'embedUrl', 'createdAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'userId', 'countryCode', 'platform', 'externalId',
+          'title', 'channel', 'views', 'thumbnailUrl', 'embedUrl', 'createdAt'
+        ])
+        && isNonEmptyString(data.userId, 1, 128)
+        && data.countryCode is string
+        && data.countryCode.matches('^[A-Z]{2}$')
+        && data.platform in ['youtube', 'shorts', 'bilibili']
+        && isNonEmptyString(data.externalId, 1, 128)
+        && isNonEmptyString(data.title, 1, 240)
+        && data.channel is string
+        && data.channel.size() <= 140
+        && data.views is number
+        && data.views >= 0
+        && (data.thumbnailUrl == '' || isValidUrl(data.thumbnailUrl))
+        && isValidUrl(data.embedUrl)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInquiry(data) {
+      return hasRequiredFields(data, [
+          'userId', 'name', 'email', 'inquiryType', 'message', 'createdAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'userId', 'name', 'email', 'inquiryType', 'message', 'createdAt'
+        ])
+        && isNonEmptyString(data.userId, 1, 128)
+        && isNonEmptyString(data.name, 1, 100)
+        && isValidEmail(data.email)
+        && data.inquiryType in ['sponsor', 'feedback', 'support', 'takedown']
+        && isNonEmptyString(data.message, 5, 2000)
+        && data.createdAt is timestamp;
+    }
+
+    match /countries/{countryCode} {
+      allow get, list: if true;
+      allow create, update, delete: if false;
+    }
+
+    match /leaderboard/{docId} {
+      allow get, list: if true;
+      allow create, update, delete: if false;
+    }
+
+    match /sync_internal/{docId} {
+      allow read, write: if false;
+    }
+
+    match /saved_trends/{savedId} {
+      allow get, list: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.userId == request.auth.uid
+        && isValidSavedTrend(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.userId == request.auth.uid
+        && isValidSavedTrend(request.resource.data)
+        && areImmutableFieldsUnchanged(['userId', 'countryCode', 'platform', 'externalId', 'createdAt']);
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    match /inquiries/{inquiryId} {
+      allow get, list: if isAuthenticated()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated()
+        && request.resource.data.userId == request.auth.uid
+        && isValidInquiry(request.resource.data);
+      allow update, delete: if false;
+    }
+  }
+}
